@@ -1,0 +1,12 @@
+plan_id: PLAN-EXEMPLO
+objective: Migrar o controle de produção para Python 3, FastAPI e SQL Server.
+repository_ref: org/controle-producao@main
+source_refs:
+- ref: spec.md
+  revision: v3
+  purpose: regras de negócio
+- ref: prompts/historico.md
+  revision: v1
+  purpose: histórico de prompts
+constraints:
+- Não migrar o módulo de relatórios legados.

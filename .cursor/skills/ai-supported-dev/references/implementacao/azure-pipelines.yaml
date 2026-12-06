@@ -1,0 +1,71 @@
+# CI mínimo do projeto migrado. Sem estágio de deploy.
+# SQL_SA_PASSWORD vale só para o container efêmero deste job.
+trigger:
+  branches:
+    include:
+      - main
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  PYTHON_VERSION: "3.12"
+  SQL_SA_PASSWORD: "Ci_Test_Pass1"
+
+stages:
+  - stage: CI
+    jobs:
+      - job: backend
+        services:
+          sqlserver:
+            image: mcr.microsoft.com/mssql/server:2022-latest
+            env:
+              ACCEPT_EULA: "Y"
+              MSSQL_SA_PASSWORD: $(SQL_SA_PASSWORD)
+              MSSQL_PID: Developer
+            ports:
+              - 1433:1433
+        steps:
+          - checkout: self
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: $(PYTHON_VERSION)
+          - script: python -m pip install --upgrade pip && python -m pip install -r requirements.txt pytest
+            displayName: Instalar dependências
+          - script: |
+              set -euo pipefail
+              curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor --batch --yes -o /tmp/microsoft-prod.gpg
+              sudo install -D -o root -g root -m 644 /tmp/microsoft-prod.gpg /usr/share/keyrings/microsoft-prod.gpg
+              curl -fsSL -o /tmp/mssql-release.list https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/prod.list
+              sudo sed -i 's/arch=amd64/arch=amd64 signed-by=\/usr\/share\/keyrings\/microsoft-prod.gpg/g' /tmp/mssql-release.list
+              sudo mv /tmp/mssql-release.list /etc/apt/sources.list.d/mssql-release.list
+              sudo apt-get update
+              sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
+            displayName: Instalar ODBC Driver 18 for SQL Server
+          - script: |
+              for i in $(seq 1 30); do
+                python -c "import socket; s=socket.create_connection(('127.0.0.1', 1433), 2); s.close()" && exit 0
+                sleep 2
+              done
+              exit 1
+            displayName: Esperar SQL Server
+          - script: python -m pytest --junitxml=$(Build.ArtifactStagingDirectory)/pytest.xml
+            displayName: Testes
+            env:
+              DB_HOST: 127.0.0.1
+              DB_PORT: "1433"
+              DB_NAME: ci
+              DB_USER: sa
+              DB_PASSWORD: $(SQL_SA_PASSWORD)
+              DB_TRUST_SERVER_CERTIFICATE: "yes"
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: JUnit
+              testResultsFiles: $(Build.ArtifactStagingDirectory)/pytest.xml
+              failTaskOnMissingResultsFile: false

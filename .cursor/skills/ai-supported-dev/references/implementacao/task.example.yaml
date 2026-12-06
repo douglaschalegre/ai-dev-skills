@@ -1,0 +1,16 @@
+task_id: IMP-EXEMPLO
+objective: Implementar o endpoint de consulta definido no plano aprovado.
+repository_ref: .
+scope:
+- app/routers/consulta.py
+- tests/test_consulta.py
+acceptance_criteria:
+- A resposta segue o contrato da referência.
+- Os casos de sucesso e erro definidos no plano são testados.
+context_refs:
+- ref: plan.md
+  revision: v1
+  purpose: Plano aprovado e contrato do endpoint.
+constraints:
+- Não acessar produção.
+dependencies: []
